@@ -128,8 +128,7 @@ namespace EcoToss.Gameplay
 
         #endregion
 
-        
-#region Selection
+        #region Selection
 
         /// <summary>Random pick that skips the previous index, so no type repeats twice in a row.</summary>
         private WasteData PickNextWasteData()
