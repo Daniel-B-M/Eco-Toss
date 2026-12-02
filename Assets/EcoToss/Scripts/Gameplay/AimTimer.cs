@@ -18,8 +18,15 @@ namespace EcoToss.Gameplay
         [Header("Timer Settings")]
         [SerializeField, Min(0.1f)] private float aimDuration = 5f;
 
-        [Tooltip("If false, the timer never expires (Accessibility / Assisted Mode).")]
+        [Tooltip("If false, the timer never expires (Accessibility). At runtime it is loaded from PlayerPrefs (enabled on first launch).")]
         [SerializeField] private bool autoThrowEnabled = true;
+
+        #endregion
+
+        #region Constants
+
+        // Saved between matches and sessions; missing key = first launch = timer enabled.
+        private const string AutoThrowEnabledPrefsKey = "EcoToss.AimTimer.AutoThrowEnabled";
 
         #endregion
 
@@ -35,7 +42,7 @@ namespace EcoToss.Gameplay
         public float RemainingTime { get; private set; }
         public bool IsRunning { get; private set; }
 
-        /// <summary>Entry point for the Accessibility teammate. Disabling it stops any running countdown.</summary>
+        /// <summary>Accessibility setting (pause menu). Disabling it stops any running countdown. The value is saved.</summary>
         public bool AutoThrowEnabled
         {
             get => autoThrowEnabled;
@@ -43,12 +50,18 @@ namespace EcoToss.Gameplay
             {
                 autoThrowEnabled = value;
                 if (!autoThrowEnabled) RemainingTime = aimDuration;
+                SaveAutoThrowPreference();
             }
         }
 
         #endregion
 
         #region Unity Lifecycle
+
+        private void Awake()
+        {
+            LoadAutoThrowPreference();
+        }
 
         private void Update()
         {
@@ -79,6 +92,22 @@ namespace EcoToss.Gameplay
         public void Stop()
         {
             IsRunning = false;
+        }
+
+        #endregion
+
+        #region Persistence
+
+        private void LoadAutoThrowPreference()
+        {
+            const int enabledByDefault = 1;
+            autoThrowEnabled = PlayerPrefs.GetInt(AutoThrowEnabledPrefsKey, enabledByDefault) == 1;
+        }
+
+        private void SaveAutoThrowPreference()
+        {
+            PlayerPrefs.SetInt(AutoThrowEnabledPrefsKey, autoThrowEnabled ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         #endregion
