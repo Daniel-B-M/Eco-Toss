@@ -1,6 +1,8 @@
+using System;
 using EcoToss.Core;
 using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace EcoToss.Audio
@@ -23,6 +25,7 @@ namespace EcoToss.Audio
         private const string MasterVolumeKey = "EcoToss.MasterVolume";
         private const string MusicVolumeKey = "EcoToss.MusicVolume";
         private const string SfxVolumeKey = "EcoToss.SfxVolume";
+        private const string MutedKey = "EcoToss.Muted";
 
         private const float DefaultVolume = 0.8f;
         private const float MinimumLinearVolume = 0.0001f; // Avoids Log10(0) = -infinity.
@@ -98,6 +101,13 @@ namespace EcoToss.Audio
             // AudioMixer.SetFloat does not work reliably in Awake, so saved volumes are applied here.
             ApplySavedVolumes();
             StartBackgroundMusic();
+        }
+
+        private void Update()
+        {
+            // Keyboard shortcut: M mutes or unmutes at any time (alternative to the mouse button).
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+                ToggleMute();
         }
 
 private void LateUpdate()
@@ -236,8 +246,44 @@ private void HandleSceneLoaded(Scene loadedScene, LoadSceneMode loadMode)
         public float MusicVolume => PlayerPrefs.GetFloat(MusicVolumeKey, DefaultVolume);
         public float SfxVolume => PlayerPrefs.GetFloat(SfxVolumeKey, DefaultVolume);
 
+        /// <summary>True when the player muted all game audio with the Mute button.</summary>
+        public bool IsMuted => PlayerPrefs.GetInt(MutedKey, 0) == 1;
+
+        /// <summary>Raised when the mute state changes, so the UI can update its label.</summary>
+        public event Action<bool> MuteChanged;
+
         /// <summary>Sets the master volume. Expects a slider value from 0 to 1.</summary>
-        public void SetMasterVolume(float linearVolume) => SetVolume(MasterVolumeParameter, MasterVolumeKey, linearVolume);
+        public void SetMasterVolume(float linearVolume)
+        {
+            linearVolume = Mathf.Clamp01(linearVolume);
+            PlayerPrefs.SetFloat(MasterVolumeKey, linearVolume);
+
+            // Raising the volume while muted unmutes, so the player gets immediate feedback.
+            if (IsMuted && linearVolume > 0f)
+            {
+                SetMuted(false);
+                return;
+            }
+
+            ApplyMasterVolume();
+        }
+
+        /// <summary>Mutes or unmutes all game audio. The previous master volume is kept.</summary>
+        public void SetMuted(bool muted)
+        {
+            PlayerPrefs.SetInt(MutedKey, muted ? 1 : 0);
+            ApplyMasterVolume();
+            MuteChanged?.Invoke(muted);
+        }
+
+        /// <summary>Switches between muted and unmuted.</summary>
+        public void ToggleMute() => SetMuted(!IsMuted);
+
+        /// <summary>Applies the master volume to the mixer, or silence when muted.</summary>
+        private void ApplyMasterVolume()
+        {
+            ApplyVolumeToMixer(MasterVolumeParameter, IsMuted ? 0f : MasterVolume);
+        }
 
         /// <summary>Sets the music volume. Expects a slider value from 0 to 1.</summary>
         public void SetMusicVolume(float linearVolume) => SetVolume(MusicVolumeParameter, MusicVolumeKey, linearVolume);
@@ -254,7 +300,7 @@ private void HandleSceneLoaded(Scene loadedScene, LoadSceneMode loadMode)
 
         private void ApplySavedVolumes()
         {
-            ApplyVolumeToMixer(MasterVolumeParameter, MasterVolume);
+            ApplyMasterVolume();
             ApplyVolumeToMixer(MusicVolumeParameter, MusicVolume);
             ApplyVolumeToMixer(SfxVolumeParameter, SfxVolume);
         }
